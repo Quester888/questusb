@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Meta Quest 2 Device Info</title>
+  <script src="https://unpkg.com/@yume-chan/adb@latest/dist/index.umd.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; background:#121212; color:#f1f1f1; padding:20px; }
+    button { background:#333; color:#fff; border:none; padding:10px 20px; margin:5px; border-radius:8px; cursor:pointer; }
+    button:hover { background:#444; }
+    pre { background:#1e1e1e; padding:15px; border-radius:10px; max-height:400px; overflow:auto; }
+  </style>
+</head>
+<body>
+  <h1>📱 Meta Quest 2 Device Info & Apps</h1>
+  <button id="connectBtn">🔌 Connect Device</button>
+  <button id="deviceInfoBtn" disabled>ℹ️ Get Device Info</button>
+  <button id="appsBtn" disabled>📦 List Installed Apps</button>
+  
+  <h2>Output:</h2>
+  <pre id="output">Not connected...</pre>
+
+  <script>
+    const { AdbDaemonWebUsbDeviceManager } = window.Adb;
+
+    let adbDevice, adb;
+
+    function log(msg) {
+      document.getElementById("output").textContent += msg + "\n";
+    }
+    function clearLog() {
+      document.getElementById("output").textContent = "";
+    }
+
+    async function connect() {
+      clearLog();
+      try {
+        log("Requesting USB device...");
+        adbDevice = await AdbDaemonWebUsbDeviceManager.requestDevice();
+        log("Connecting...");
+        adb = await adbDevice.connect();
+        log("✅ Connected to " + adbDevice.serial);
+        document.getElementById("deviceInfoBtn").disabled = false;
+        document.getElementById("appsBtn").disabled = false;
+      } catch (err) {
+        log("❌ Error: " + err.message);
+      }
+    }
+
+    async function runShell(cmd) {
+      if (!adb) return "Not connected.";
+      let output = "";
+      const proc = await adb.shell(cmd);
+      const reader = proc.stdout.getReader();
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        output += new TextDecoder().decode(value);
+      }
+      return output.trim();
+    }
+
+    async function getDeviceInfo() {
+      clearLog();
+      log("Fetching device info...");
+      const model = await runShell("getprop ro.product.model");
+      const manufacturer = await runShell("getprop ro.product.manufacturer");
+      const androidVer = await runShell("getprop ro.build.version.release");
+      log(`Model: ${model}`);
+      log(`Manufacturer: ${manufacturer}`);
+      log(`Android Version: ${androidVer}`);
+    }
+
+    async function listApps() {
+      clearLog();
+      log("Listing installed packages...");
+      const apps = await runShell("pm list packages");
+      log(apps);
+    }
+
+    document.getElementById("connectBtn").addEventListener("click", connect);
+    document.getElementById("deviceInfoBtn").addEventListener("click", getDeviceInfo);
+    document.getElementById("appsBtn").addEventListener("click", listApps);
+  </script>
+</body>
+</html>
